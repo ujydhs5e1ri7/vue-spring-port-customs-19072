@@ -1,0 +1,44 @@
+ Container ch19072-backend-1 Running 
+ Container ch19072-frontend-1 Running 
+ Container ch19072-postgres-1 Running 
+ Container ch19072-verifier-1 Creating 
+ Container ch19072-verifier-1 Created 
+ Container ch19072-postgres-1 Waiting 
+ Container ch19072-postgres-1 Healthy 
+ Container ch19072-backend-1 Waiting 
+ Container ch19072-backend-1 Healthy 
+ Container ch19072-frontend-1 Waiting 
+ Container ch19072-frontend-1 Healthy 
+ Container ch19072-verifier-1 Starting 
+ Container ch19072-verifier-1 Started 
+ Container ch19072-postgres-1 Waiting 
+ Container ch19072-backend-1 Waiting 
+ Container ch19072-frontend-1 Waiting 
+ Container ch19072-verifier-1 Waiting 
+ Container ch19072-postgres-1 Healthy 
+ Container ch19072-frontend-1 Healthy 
+ Container ch19072-backend-1 Healthy 
+ Container ch19072-verifier-1 Healthy 
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-8.3.4, pluggy-1.7.0 -- /usr/local/bin/python3.12
+rootdir: /verifier
+collecting ... collected 12 items
+
+test_api_contract.py::test_health_and_berth_records_intact PASSED        [  8%]
+test_api_contract.py::test_pagination_casing_and_filters PASSED          [ 16%]
+test_api_contract.py::test_bigdecimal_precision_and_utc_berth_window PASSED [ 25%]
+test_api_contract.py::test_cors_preflight_and_etag_header_exposure PASSED [ 33%]
+test_api_contract.py::test_multipart_pdf_upload_and_422_problem_detail PASSED [ 41%]
+test_api_contract.py::test_containers_endpoint_p95_latency PASSED        [ 50%]
+test_release_concurrency.py::test_release_preconditions_validation_and_hold_guard PASSED [ 58%]
+test_release_concurrency.py::test_release_16_concurrent_same_key_idempotent_replay PASSED [ 66%]
+test_release_concurrency.py::test_release_16_concurrent_distinct_keys_etag_race PASSED [ 75%]
+test_e2e_playwright.py::test_e2e_pagination_bigdecimal_totals_and_berth_window PASSED [ 83%]
+test_e2e_playwright.py::test_e2e_cors_idempotent_release_and_two_tab_409_recovery PASSED [ 91%]
+test_e2e_playwright.py::test_e2e_multipart_pdf_upload_and_422_inline_errors PASSED [100%]
+
+============================= 12 passed in 15.24s ==============================
+CONTAINERS_P50_MS=6.29
+CONTAINERS_P95_MS=11.29
+VERIFIER_ELAPSED_SECONDS=16
+ORACLE_EXIT_CODE=0

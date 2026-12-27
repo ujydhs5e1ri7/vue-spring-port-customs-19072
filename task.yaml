@@ -1,0 +1,38 @@
+id: vue_spring_port_customs_19072
+title: "Vue 3 + Spring Boot 3.3 Maritime Port Customs-Clearance API Integration Console"
+track: B5
+category: fullstack-api-integration
+difficulty: expert
+stack:
+  - eclipse-temurin:21-jdk-alpine
+  - eclipse-temurin:21-jre-alpine
+  - spring-boot==3.3.5
+  - flyway-core==10.20.1
+  - postgresql-jdbc==42.7.4
+  - node:22-alpine
+  - vue==3.5.13
+  - pinia==2.2.8
+  - axios==1.7.9
+  - vite==6.0.3
+  - nginx:1.27-alpine
+  - postgres:16-alpine
+  - python:3.12-slim-bookworm
+  - playwright==1.49.1
+  - pytest==8.3.4
+  - pg8000==1.31.2
+seed: 419072
+dataset:
+  vessels: 4
+  containers: 96
+  customs_holds: 36
+  customs_releases: 8
+  manifest_uploads: 4
+workspace_dir: workspace
+solution_script: solution/solve.sh
+reference_patch: solution/reference.patch
+alt_impl_script: solution/alt_impl/apply_alt_impl.sh
+alt_impl_patch: solution/alt_impl/alt_impl.patch
+verifier_script: verifier/run_verifier.sh
+offline_runtime: true
+license: MIT
+author: CairnBuild

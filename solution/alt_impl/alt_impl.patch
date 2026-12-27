@@ -1,0 +1,1271 @@
+diff --git a/workspace/backend/src/main/java/port/customs/config/CorsConfig.java b/workspace/backend/src/main/java/port/customs/config/CorsConfig.java
+index a18f8a1..5dad2cc 100644
+--- a/workspace/backend/src/main/java/port/customs/config/CorsConfig.java
++++ b/workspace/backend/src/main/java/port/customs/config/CorsConfig.java
+@@ -1,19 +1,34 @@
+ package port.customs.config;
+ 
++import java.util.List;
++import org.springframework.context.annotation.Bean;
+ import org.springframework.context.annotation.Configuration;
+-import org.springframework.web.servlet.config.annotation.CorsRegistry;
+-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
++import org.springframework.core.Ordered;
++import org.springframework.core.annotation.Order;
++import org.springframework.web.cors.CorsConfiguration;
++import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
++import org.springframework.web.filter.CorsFilter;
+ 
+ @Configuration
+-public class CorsConfig implements WebMvcConfigurer {
++public class CorsConfig {
+ 
+-    @Override
+-    public void addCorsMappings(CorsRegistry registry) {
+-        // Baseline defect: omits frontend/5173 origins, PUT/PATCH/DELETE,
+-        // Idempotency-Key/If-Match/X-Request-Id headers, and ETag exposure.
+-        registry.addMapping("/api/**")
+-                .allowedOrigins("http://localhost:3000")
+-                .allowedMethods("GET", "POST", "OPTIONS")
+-                .allowedHeaders("Content-Type");
++    @Bean
++    @Order(Ordered.HIGHEST_PRECEDENCE)
++    public CorsFilter portCustomsCorsFilter() {
++        CorsConfiguration config = new CorsConfiguration();
++        config.setAllowedOrigins(List.of(
++                "http://frontend",
++                "http://localhost:5173",
++                "http://127.0.0.1:5173",
++                "http://port-customs.local:5173"));
++        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
++        config.setAllowedHeaders(List.of(
++                "Content-Type", "Idempotency-Key", "If-Match", "X-Request-Id"));
++        config.setExposedHeaders(List.of("ETag", "X-Request-Id", "Idempotency-Key"));
++        config.setMaxAge(3600L);
++
++        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
++        source.registerCorsConfiguration("/api/**", config);
++        return new CorsFilter(source);
+     }
+ }
+diff --git a/workspace/backend/src/main/java/port/customs/error/GlobalExceptionHandler.java b/workspace/backend/src/main/java/port/customs/error/GlobalExceptionHandler.java
+index e9a6b35..24fa300 100644
+--- a/workspace/backend/src/main/java/port/customs/error/GlobalExceptionHandler.java
++++ b/workspace/backend/src/main/java/port/customs/error/GlobalExceptionHandler.java
+@@ -1,55 +1,100 @@
+ package port.customs.error;
+ 
+-import java.util.LinkedHashMap;
+-import java.util.Map;
++import jakarta.servlet.http.HttpServletRequest;
++import java.net.URI;
++import org.springframework.http.HttpHeaders;
+ import org.springframework.http.HttpStatus;
++import org.springframework.http.MediaType;
++import org.springframework.http.ProblemDetail;
+ import org.springframework.http.ResponseEntity;
+ import org.springframework.http.converter.HttpMessageNotReadableException;
+ import org.springframework.web.bind.annotation.ExceptionHandler;
+ import org.springframework.web.bind.annotation.RestControllerAdvice;
+ import org.springframework.web.multipart.support.MissingServletRequestPartException;
++import port.customs.service.HeaderParsingUtils;
+ 
+ @RestControllerAdvice
+ public class GlobalExceptionHandler {
+ 
++    private static final URI VALIDATION_TYPE =
++            URI.create("https://port-customs.local/problems/validation-error");
++    private static final URI CONFLICT_TYPE =
++            URI.create("https://port-customs.local/problems/conflict");
++    private static final URI PRECONDITION_TYPE =
++            URI.create("https://port-customs.local/problems/precondition-required");
++    private static final URI BAD_REQUEST_TYPE =
++            URI.create("https://port-customs.local/problems/bad-request");
++    private static final URI NOT_FOUND_TYPE =
++            URI.create("https://port-customs.local/problems/not-found");
++
+     @ExceptionHandler(DomainValidationException.class)
+-    public ResponseEntity<Map<String, Object>> handleValidation(DomainValidationException ex) {
+-        // Baseline defect: returns generic HTTP 400 JSON without RFC-7807 ProblemDetail or fieldErrors[].
+-        Map<String, Object> body = new LinkedHashMap<>();
+-        body.put("error", "validation_failed");
+-        body.put("message", ex.getMessage());
+-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
++    public ResponseEntity<ProblemDetail> handleValidation(
++            DomainValidationException ex, HttpServletRequest request) {
++        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
++                HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
++        pd.setType(VALIDATION_TYPE);
++        pd.setTitle("Validation Failed");
++        pd.setInstance(URI.create(request.getRequestURI()));
++        pd.setProperty("fieldErrors", ex.getFieldErrors());
++        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
++                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
++                .body(pd);
+     }
+ 
+     @ExceptionHandler(PreconditionException.class)
+-    public ResponseEntity<Map<String, Object>> handlePrecondition(PreconditionException ex) {
+-        Map<String, Object> body = new LinkedHashMap<>();
+-        body.put("error", "precondition_failed");
+-        body.put("message", ex.getMessage());
+-        return ResponseEntity.status(ex.getStatus()).body(body);
++    public ResponseEntity<ProblemDetail> handlePrecondition(
++            PreconditionException ex, HttpServletRequest request) {
++        ProblemDetail pd = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
++        pd.setType(ex.getStatus() == HttpStatus.PRECONDITION_REQUIRED
++                ? PRECONDITION_TYPE : BAD_REQUEST_TYPE);
++        pd.setTitle(ex.getStatus().getReasonPhrase());
++        pd.setInstance(URI.create(request.getRequestURI()));
++        return ResponseEntity.status(ex.getStatus())
++                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
++                .body(pd);
+     }
+ 
+     @ExceptionHandler(ConflictException.class)
+-    public ResponseEntity<Map<String, Object>> handleConflict(ConflictException ex) {
+-        Map<String, Object> body = new LinkedHashMap<>();
+-        body.put("error", "conflict");
+-        body.put("message", ex.getMessage());
+-        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
++    public ResponseEntity<ProblemDetail> handleConflict(
++            ConflictException ex, HttpServletRequest request) {
++        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
++        pd.setType(CONFLICT_TYPE);
++        pd.setTitle("Conflict");
++        pd.setInstance(URI.create(request.getRequestURI()));
++        ResponseEntity.BodyBuilder builder = ResponseEntity.status(HttpStatus.CONFLICT)
++                .contentType(MediaType.APPLICATION_PROBLEM_JSON);
++        if (ex.getCurrentVersion() != null) {
++            pd.setProperty("currentVersion", ex.getCurrentVersion());
++            builder.header(HttpHeaders.ETAG, HeaderParsingUtils.strongEtag(ex.getCurrentVersion()));
++        }
++        if (ex.getCurrentStatus() != null) {
++            pd.setProperty("currentStatus", ex.getCurrentStatus());
++        }
++        return builder.body(pd);
+     }
+ 
+     @ExceptionHandler(NotFoundException.class)
+-    public ResponseEntity<Map<String, Object>> handleNotFound(NotFoundException ex) {
+-        Map<String, Object> body = new LinkedHashMap<>();
+-        body.put("error", "not_found");
+-        body.put("message", ex.getMessage());
+-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
++    public ResponseEntity<ProblemDetail> handleNotFound(
++            NotFoundException ex, HttpServletRequest request) {
++        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
++        pd.setType(NOT_FOUND_TYPE);
++        pd.setTitle("Resource Not Found");
++        pd.setInstance(URI.create(request.getRequestURI()));
++        return ResponseEntity.status(HttpStatus.NOT_FOUND)
++                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
++                .body(pd);
+     }
+ 
+     @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestPartException.class})
+-    public ResponseEntity<Map<String, Object>> handleBadRequest(Exception ex) {
+-        Map<String, Object> body = new LinkedHashMap<>();
+-        body.put("error", "bad_request");
+-        body.put("message", ex.getMessage());
+-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
++    public ResponseEntity<ProblemDetail> handleBadRequest(
++            Exception ex, HttpServletRequest request) {
++        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
++                HttpStatus.BAD_REQUEST, "Malformed request payload or timestamp format.");
++        pd.setType(BAD_REQUEST_TYPE);
++        pd.setTitle("Bad Request");
++        pd.setInstance(URI.create(request.getRequestURI()));
++        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
++                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
++                .body(pd);
+     }
+ }
+diff --git a/workspace/backend/src/main/java/port/customs/model/ContainerDto.java b/workspace/backend/src/main/java/port/customs/model/ContainerDto.java
+index 9af408c..5312870 100644
+--- a/workspace/backend/src/main/java/port/customs/model/ContainerDto.java
++++ b/workspace/backend/src/main/java/port/customs/model/ContainerDto.java
+@@ -12,11 +12,11 @@ public record ContainerDto(
+         String vesselCode,
+         String berthCode,
+         String hsCode,
+-        @JsonFormat(shape = JsonFormat.Shape.STRING)
++        @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+         BigDecimal declaredValueUsd,
+-        @JsonFormat(shape = JsonFormat.Shape.STRING)
++        @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+         BigDecimal dutyRatePct,
+-        @JsonFormat(shape = JsonFormat.Shape.STRING)
++        @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+         BigDecimal dutyAmountUsd,
+         String clearanceStatus,
+         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssXXX", timezone = "UTC")
+diff --git a/workspace/backend/src/main/java/port/customs/model/ManifestUploadDto.java b/workspace/backend/src/main/java/port/customs/model/ManifestUploadDto.java
+index 128e1bb..858c59c 100644
+--- a/workspace/backend/src/main/java/port/customs/model/ManifestUploadDto.java
++++ b/workspace/backend/src/main/java/port/customs/model/ManifestUploadDto.java
+@@ -16,7 +16,7 @@ public record ManifestUploadDto(
+         String declarantCode,
+         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssXXX", timezone = "UTC")
+         OffsetDateTime berthWindowAt,
+-        @JsonFormat(shape = JsonFormat.Shape.STRING)
++        @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+         BigDecimal totalDeclaredDutyUsd,
+         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssXXX", timezone = "UTC")
+         OffsetDateTime uploadedAt
+diff --git a/workspace/backend/src/main/java/port/customs/model/ReleaseDto.java b/workspace/backend/src/main/java/port/customs/model/ReleaseDto.java
+index 2e2d459..bb29723 100644
+--- a/workspace/backend/src/main/java/port/customs/model/ReleaseDto.java
++++ b/workspace/backend/src/main/java/port/customs/model/ReleaseDto.java
+@@ -13,7 +13,7 @@ public record ReleaseDto(
+         String brokerCode,
+         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssXXX", timezone = "UTC")
+         OffsetDateTime pickupSlotAt,
+-        @JsonFormat(shape = JsonFormat.Shape.STRING)
++        @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+         BigDecimal dutyPaidUsd,
+         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssXXX", timezone = "UTC")
+         OffsetDateTime releasedAt,
+diff --git a/workspace/backend/src/main/java/port/customs/model/VesselDto.java b/workspace/backend/src/main/java/port/customs/model/VesselDto.java
+index 9bc9daa..d126438 100644
+--- a/workspace/backend/src/main/java/port/customs/model/VesselDto.java
++++ b/workspace/backend/src/main/java/port/customs/model/VesselDto.java
+@@ -16,7 +16,7 @@ public record VesselDto(
+         OffsetDateTime berthWindowEnd,
+         String portStatus,
+         int containerCount,
+-        @JsonFormat(shape = JsonFormat.Shape.STRING)
++        @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+         BigDecimal vesselDutyTotalUsd
+ ) {
+ }
+diff --git a/workspace/backend/src/main/java/port/customs/repository/ContainerRepository.java b/workspace/backend/src/main/java/port/customs/repository/ContainerRepository.java
+index 538fde3..5c5d029 100644
+--- a/workspace/backend/src/main/java/port/customs/repository/ContainerRepository.java
++++ b/workspace/backend/src/main/java/port/customs/repository/ContainerRepository.java
+@@ -61,6 +61,18 @@ public class ContainerRepository {
+         return rows.stream().findFirst();
+     }
+ 
++    public Optional<ContainerDto> lockByIdForUpdate(long containerId) {
++        // Pessimistic row lock on containers table prior to idempotency and version verification.
++        List<Long> locked = jdbc.query(
++                "SELECT id FROM containers WHERE id = :id FOR UPDATE",
++                new MapSqlParameterSource("id", containerId),
++                (rs, rowNum) -> rs.getLong("id"));
++        if (locked.isEmpty()) {
++            return Optional.empty();
++        }
++        return findById(containerId);
++    }
++
+     public int updateBerthPickupUnchecked(long containerId, OffsetDateTime pickupAt) {
+         String sql = """
+                 UPDATE containers
+@@ -73,7 +85,7 @@ public class ContainerRepository {
+         return jdbc.update(sql, params);
+     }
+ 
+-    public int markReleasedUnchecked(long containerId, OffsetDateTime pickupSlotAt) {
++    public int markReleasedLocked(long containerId, OffsetDateTime pickupSlotAt) {
+         String sql = """
+                 UPDATE containers
+                 SET clearance_status = 'RELEASED',
+diff --git a/workspace/backend/src/main/java/port/customs/service/ContainerService.java b/workspace/backend/src/main/java/port/customs/service/ContainerService.java
+index a15f7bc..f0b458b 100644
+--- a/workspace/backend/src/main/java/port/customs/service/ContainerService.java
++++ b/workspace/backend/src/main/java/port/customs/service/ContainerService.java
+@@ -5,19 +5,27 @@ import java.time.ZoneOffset;
+ import java.util.List;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
++import port.customs.error.DomainValidationException;
++import port.customs.error.FieldViolation;
+ import port.customs.error.NotFoundException;
+ import port.customs.model.ContainerDto;
+ import port.customs.model.ContainerPageDto;
+ import port.customs.model.UpdateBerthWindowRequest;
++import port.customs.model.VesselDto;
+ import port.customs.repository.ContainerRepository;
++import port.customs.repository.VesselRepository;
+ 
+ @Service
+ public class ContainerService {
+ 
+     private final ContainerRepository containerRepository;
++    private final VesselRepository vesselRepository;
+ 
+-    public ContainerService(ContainerRepository containerRepository) {
++    public ContainerService(
++            ContainerRepository containerRepository,
++            VesselRepository vesselRepository) {
+         this.containerRepository = containerRepository;
++        this.vesselRepository = vesselRepository;
+     }
+ 
+     public ContainerPageDto listContainers(
+@@ -39,11 +47,23 @@ public class ContainerService {
+     @Transactional
+     public ContainerDto updateBerthWindow(long containerId, UpdateBerthWindowRequest request) {
+         ContainerDto existing = getContainer(containerId);
+-        // Baseline defect: omits vessel berth-window bounds check and UTC normalization guard.
+-        OffsetDateTime target = request.berthPickupAt() != null
+-                ? request.berthPickupAt().withOffsetSameInstant(ZoneOffset.UTC)
+-                : existing.berthPickupAt();
+-        containerRepository.updateBerthPickupUnchecked(containerId, target);
++        if (request == null || request.berthPickupAt() == null) {
++            throw new DomainValidationException(
++                    "Berth pickup timestamp failed validation.",
++                    List.of(new FieldViolation("berthPickupAt", "Berth pickup timestamp is required in UTC ISO-8601 format.")));
++        }
++        OffsetDateTime targetUtc = request.berthPickupAt().withOffsetSameInstant(ZoneOffset.UTC);
++        VesselDto vessel = vesselRepository.findById(existing.vesselId())
++                .orElseThrow(() -> new NotFoundException("Vessel not found: " + existing.vesselId()));
++        if (targetUtc.isBefore(vessel.berthWindowStart()) || targetUtc.isAfter(vessel.berthWindowEnd())) {
++            throw new DomainValidationException(
++                    "Berth pickup timestamp falls outside vessel berth window.",
++                    List.of(new FieldViolation(
++                            "berthPickupAt",
++                            "Pickup slot must be between " + vessel.berthWindowStart()
++                                    + " and " + vessel.berthWindowEnd() + ".")));
++        }
++        containerRepository.updateBerthPickupUnchecked(containerId, targetUtc);
+         return getContainer(containerId);
+     }
+ }
+diff --git a/workspace/backend/src/main/java/port/customs/service/ManifestService.java b/workspace/backend/src/main/java/port/customs/service/ManifestService.java
+index 5a8b59a..3d995f7 100644
+--- a/workspace/backend/src/main/java/port/customs/service/ManifestService.java
++++ b/workspace/backend/src/main/java/port/customs/service/ManifestService.java
+@@ -5,7 +5,11 @@ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.time.OffsetDateTime;
+ import java.time.ZoneOffset;
++import java.time.format.DateTimeParseException;
++import java.util.ArrayList;
+ import java.util.List;
++import java.util.Optional;
++import java.util.regex.Pattern;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ import org.springframework.web.multipart.MultipartFile;
+@@ -13,15 +17,24 @@ import port.customs.error.DomainValidationException;
+ import port.customs.error.FieldViolation;
+ import port.customs.error.NotFoundException;
+ import port.customs.model.ManifestUploadDto;
++import port.customs.model.VesselDto;
+ import port.customs.repository.ManifestRepository;
++import port.customs.repository.VesselRepository;
+ 
+ @Service
+ public class ManifestService {
+ 
++    private static final Pattern MANIFEST_REF_PATTERN = Pattern.compile("^[A-Z0-9-]{4,40}$");
++    private static final long MAX_PDF_BYTES = 2L * 1024L * 1024L;
++
+     private final ManifestRepository manifestRepository;
++    private final VesselRepository vesselRepository;
+ 
+-    public ManifestService(ManifestRepository manifestRepository) {
++    public ManifestService(
++            ManifestRepository manifestRepository,
++            VesselRepository vesselRepository) {
+         this.manifestRepository = manifestRepository;
++        this.vesselRepository = vesselRepository;
+     }
+ 
+     public List<ManifestUploadDto> listManifests() {
+@@ -32,45 +45,130 @@ public class ManifestService {
+     public ManifestUploadDto uploadManifest(
+             MultipartFile file,
+             Long vesselId,
+-            String manifestRef,
+-            String declarantCode,
++            String manifestRefRaw,
++            String declarantCodeRaw,
+             String berthWindowAtRaw,
+             String totalDeclaredDutyRaw) {
+-        // Baseline defect: minimal validation, omits PDF magic-byte check, berth-window check,
+-        // and relies on broken 400 error handler instead of RFC-7807 422 fieldErrors[].
+-        if (file == null || file.isEmpty()) {
+-            throw new DomainValidationException(
+-                    "Manifest file is required.",
+-                    List.of(new FieldViolation("file", "Manifest file is required.")));
++        List<FieldViolation> errors = new ArrayList<>();
++        byte[] bytes = validatePdfFile(file, errors);
++
++        Optional<VesselDto> vesselOpt = Optional.empty();
++        if (vesselId == null) {
++            errors.add(new FieldViolation("vesselId", "Vessel ID is required."));
++        } else {
++            vesselOpt = vesselRepository.findById(vesselId);
++            if (vesselOpt.isEmpty()) {
++                errors.add(new FieldViolation("vesselId", "Unknown vessel ID: " + vesselId));
++            }
+         }
+-        byte[] bytes;
+-        try {
+-            bytes = file.getBytes();
+-        } catch (IOException ex) {
++
++        String manifestRef = manifestRefRaw != null ? manifestRefRaw.trim() : "";
++        if (!MANIFEST_REF_PATTERN.matcher(manifestRef).matches()) {
++            errors.add(new FieldViolation(
++                    "manifestRef", "Manifest reference must match ^[A-Z0-9-]{4,40}$."));
++        } else if (manifestRepository.existsByManifestRef(manifestRef)) {
++            errors.add(new FieldViolation(
++                    "manifestRef", "Manifest reference already exists: " + manifestRef));
++        }
++
++        String declarantCode = declarantCodeRaw != null ? declarantCodeRaw.trim() : "";
++        if (declarantCode.length() < 3 || declarantCode.length() > 40) {
++            errors.add(new FieldViolation(
++                    "declarantCode", "Declarant code must be between 3 and 40 characters."));
++        }
++
++        OffsetDateTime berthAt = validateBerthWindow(berthWindowAtRaw, vesselOpt, errors);
++        BigDecimal duty = validateDeclaredDuty(totalDeclaredDutyRaw, errors);
++
++        if (!errors.isEmpty()) {
+             throw new DomainValidationException(
+-                    "Unable to read manifest payload.",
+-                    List.of(new FieldViolation("file", "Unable to read uploaded file.")));
++                    "One or more manifest fields failed validation.", errors);
+         }
+-        long targetVessel = vesselId != null ? vesselId : 1L;
+-        OffsetDateTime berthAt = OffsetDateTime.parse(berthWindowAtRaw)
+-                .withOffsetSameInstant(ZoneOffset.UTC);
+-        BigDecimal duty = new BigDecimal(totalDeclaredDutyRaw).setScale(2, RoundingMode.HALF_UP);
++
+         String filename = file.getOriginalFilename() != null
+                 ? file.getOriginalFilename() : "manifest.pdf";
+-        String contentType = file.getContentType() != null
+-                ? file.getContentType() : "application/pdf";
+-
+         long id = manifestRepository.insertManifest(
+-                targetVessel,
+-                manifestRef.trim(),
++                vesselOpt.orElseThrow().id(),
++                manifestRef,
+                 filename,
+-                contentType,
++                "application/pdf",
+                 bytes.length,
+                 HeaderParsingUtils.sha256Hex(bytes),
+-                declarantCode.trim(),
++                declarantCode,
+                 berthAt,
+                 duty);
+         return manifestRepository.findById(id)
+                 .orElseThrow(() -> new NotFoundException("Manifest not found: " + id));
+     }
++
++    private static byte[] validatePdfFile(MultipartFile file, List<FieldViolation> errors) {
++        if (file == null || file.isEmpty()) {
++            errors.add(new FieldViolation("file", "Uploaded manifest must be a valid non-empty PDF file."));
++            return new byte[0];
++        }
++        if (file.getSize() > MAX_PDF_BYTES) {
++            errors.add(new FieldViolation("file", "Manifest PDF must not exceed 2 MB."));
++            return new byte[0];
++        }
++        try {
++            byte[] data = file.getBytes();
++            boolean hasPdfHeader = data.length >= 5
++                    && data[0] == '%'
++                    && data[1] == 'P'
++                    && data[2] == 'D'
++                    && data[3] == 'F'
++                    && data[4] == '-';
++            if (!hasPdfHeader) {
++                errors.add(new FieldViolation("file", "Uploaded manifest must begin with %PDF- signature."));
++            }
++            return data;
++        } catch (IOException ex) {
++            errors.add(new FieldViolation("file", "Unable to read uploaded manifest file."));
++            return new byte[0];
++        }
++    }
++
++    private static OffsetDateTime validateBerthWindow(
++            String raw, Optional<VesselDto> vesselOpt, List<FieldViolation> errors) {
++        if (raw == null || raw.isBlank()) {
++            errors.add(new FieldViolation("berthWindowAt", "Berth window timestamp is required in UTC ISO-8601 format."));
++            return null;
++        }
++        try {
++            OffsetDateTime parsed = OffsetDateTime.parse(raw.trim()).withOffsetSameInstant(ZoneOffset.UTC);
++            if (vesselOpt.isPresent()) {
++                VesselDto v = vesselOpt.get();
++                if (parsed.isBefore(v.berthWindowStart()) || parsed.isAfter(v.berthWindowEnd())) {
++                    errors.add(new FieldViolation(
++                            "berthWindowAt",
++                            "Berth window timestamp must fall between " + v.berthWindowStart()
++                                    + " and " + v.berthWindowEnd() + "."));
++                }
++            }
++            return parsed;
++        } catch (DateTimeParseException ex) {
++            errors.add(new FieldViolation(
++                    "berthWindowAt", "Berth window timestamp must be valid UTC ISO-8601 (YYYY-MM-DDTHH:MM:SSZ)."));
++            return null;
++        }
++    }
++
++    private static BigDecimal validateDeclaredDuty(String raw, List<FieldViolation> errors) {
++        if (raw == null || raw.isBlank()) {
++            errors.add(new FieldViolation("totalDeclaredDutyUsd", "Declared duty is required."));
++            return null;
++        }
++        try {
++            BigDecimal parsed = new BigDecimal(raw.trim());
++            if (parsed.compareTo(BigDecimal.ZERO) <= 0 || parsed.scale() > 2) {
++                errors.add(new FieldViolation(
++                        "totalDeclaredDutyUsd", "Declared duty must be greater than 0.00 with at most 2 decimals."));
++                return null;
++            }
++            return parsed.setScale(2, RoundingMode.HALF_UP);
++        } catch (NumberFormatException ex) {
++            errors.add(new FieldViolation("totalDeclaredDutyUsd", "Declared duty must be a valid decimal number."));
++            return null;
++        }
++    }
+ }
+diff --git a/workspace/backend/src/main/java/port/customs/service/ReleaseService.java b/workspace/backend/src/main/java/port/customs/service/ReleaseService.java
+index f96e7f3..777fe37 100644
+--- a/workspace/backend/src/main/java/port/customs/service/ReleaseService.java
++++ b/workspace/backend/src/main/java/port/customs/service/ReleaseService.java
+@@ -2,28 +2,41 @@ package port.customs.service;
+ 
+ import java.time.OffsetDateTime;
+ import java.time.ZoneOffset;
++import java.util.ArrayList;
+ import java.util.List;
++import java.util.Optional;
++import java.util.OptionalLong;
+ import java.util.UUID;
++import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
++import port.customs.error.ConflictException;
++import port.customs.error.DomainValidationException;
++import port.customs.error.FieldViolation;
+ import port.customs.error.NotFoundException;
++import port.customs.error.PreconditionException;
+ import port.customs.model.ContainerDto;
+ import port.customs.model.CreateReleaseRequest;
+ import port.customs.model.ReleaseDto;
++import port.customs.model.VesselDto;
+ import port.customs.repository.ContainerRepository;
+ import port.customs.repository.ReleaseRepository;
++import port.customs.repository.VesselRepository;
+ 
+ @Service
+ public class ReleaseService {
+ 
+     private final ContainerRepository containerRepository;
+     private final ReleaseRepository releaseRepository;
++    private final VesselRepository vesselRepository;
+ 
+     public ReleaseService(
+             ContainerRepository containerRepository,
+-            ReleaseRepository releaseRepository) {
++            ReleaseRepository releaseRepository,
++            VesselRepository vesselRepository) {
+         this.containerRepository = containerRepository;
+         this.releaseRepository = releaseRepository;
++        this.vesselRepository = vesselRepository;
+     }
+ 
+     public List<ReleaseDto> listReleases() {
+@@ -33,28 +46,105 @@ public class ReleaseService {
+     @Transactional
+     public ReleaseDto createRelease(
+             CreateReleaseRequest request,
+-            String idempotencyKey,
++            String idempotencyKeyRaw,
+             String ifMatchHeader) {
+-        // Baseline defect: ignores Idempotency-Key, If-Match, and active holds,
+-        // permitting duplicate releases on double-click or concurrent retries.
+-        long containerId = request.containerId() != null ? request.containerId() : -1L;
+-        ContainerDto container = containerRepository.findById(containerId)
++        if (ifMatchHeader == null || ifMatchHeader.isBlank()) {
++            throw new PreconditionException(
++                    HttpStatus.PRECONDITION_REQUIRED,
++                    "If-Match header carrying container ETag is required.");
++        }
++        OptionalLong expectedVersionOpt = HeaderParsingUtils.parseIfMatchVersion(ifMatchHeader);
++        if (expectedVersionOpt.isEmpty()) {
++            throw new PreconditionException(
++                    HttpStatus.BAD_REQUEST,
++                    "If-Match header must specify a positive numeric ETag version.");
++        }
++        if (idempotencyKeyRaw == null || idempotencyKeyRaw.isBlank()
++                || idempotencyKeyRaw.trim().length() < 8
++                || idempotencyKeyRaw.trim().length() > 128) {
++            throw new PreconditionException(
++                    HttpStatus.BAD_REQUEST,
++                    "Idempotency-Key header is required (8 to 128 characters).");
++        }
++        if (request == null || request.containerId() == null) {
++            throw new DomainValidationException(
++                    "Release request failed validation.",
++                    List.of(new FieldViolation("containerId", "containerId is required.")));
++        }
++
++        String idempotencyKey = idempotencyKeyRaw.trim();
++        long expectedVersion = expectedVersionOpt.getAsLong();
++        long containerId = request.containerId();
++
++        // Pessimistic row lock serializes all release attempts for this container.
++        ContainerDto locked = containerRepository.lockByIdForUpdate(containerId)
+                 .orElseThrow(() -> new NotFoundException("Container not found: " + containerId));
+-        OffsetDateTime pickup = request.pickupSlotAt() != null
+-                ? request.pickupSlotAt().withOffsetSameInstant(ZoneOffset.UTC)
+-                : container.berthPickupAt();
+-        String broker = request.brokerCode() != null ? request.brokerCode().trim() : "UNKNOWN";
+-        String releaseCode = "REL-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+-
+-        containerRepository.markReleasedUnchecked(containerId, pickup);
+-        long id = releaseRepository.insertRelease(
++        VesselDto vessel = vesselRepository.findById(locked.vesselId())
++                .orElseThrow(() -> new NotFoundException("Vessel not found: " + locked.vesselId()));
++
++        List<FieldViolation> violations = validateBody(request, vessel);
++        if (!violations.isEmpty()) {
++            throw new DomainValidationException("One or more release fields failed validation.", violations);
++        }
++
++        Optional<ReleaseDto> priorOpt = releaseRepository.findByIdempotencyKey(idempotencyKey);
++        if (priorOpt.isPresent()) {
++            ReleaseDto prior = priorOpt.get();
++            if (prior.containerId() != containerId) {
++                throw new ConflictException(
++                        "Idempotency-Key is already associated with container " + prior.containerId(),
++                        locked.version(),
++                        locked.clearanceStatus());
++            }
++            return prior;
++        }
++
++        if (locked.activeHoldCount() > 0 || "CUSTOMS_HOLD".equals(locked.clearanceStatus())) {
++            throw new ConflictException(
++                    "Container has active customs holds and cannot be released.",
++                    locked.version(),
++                    locked.clearanceStatus());
++        }
++        if ("RELEASED".equals(locked.clearanceStatus()) || locked.version() != expectedVersion) {
++            throw new ConflictException(
++                    "Stale If-Match ETag or container already released.",
++                    locked.version(),
++                    locked.clearanceStatus());
++        }
++
++        OffsetDateTime pickupUtc = request.pickupSlotAt().withOffsetSameInstant(ZoneOffset.UTC);
++        containerRepository.markReleasedLocked(containerId, pickupUtc);
++
++        String releaseCode = "REL-LOCK-" + containerId + "-"
++                + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
++        long releaseId = releaseRepository.insertRelease(
+                 containerId,
+                 idempotencyKey,
+                 releaseCode,
+-                broker,
+-                pickup,
+-                container.dutyAmountUsd());
+-        return releaseRepository.findById(id, false)
+-                .orElseThrow(() -> new NotFoundException("Release not found: " + id));
++                request.brokerCode().trim(),
++                pickupUtc,
++                locked.dutyAmountUsd());
++        return releaseRepository.findById(releaseId, false)
++                .orElseThrow(() -> new NotFoundException("Release not found: " + releaseId));
++    }
++
++    private static List<FieldViolation> validateBody(CreateReleaseRequest req, VesselDto vessel) {
++        List<FieldViolation> errors = new ArrayList<>();
++        String broker = req.brokerCode() != null ? req.brokerCode().trim() : "";
++        if (broker.length() < 3 || broker.length() > 40) {
++            errors.add(new FieldViolation("brokerCode", "Broker code must be 3 to 40 characters."));
++        }
++        if (req.pickupSlotAt() == null) {
++            errors.add(new FieldViolation("pickupSlotAt", "Pickup slot is required in UTC ISO-8601 format."));
++        } else {
++            OffsetDateTime slotUtc = req.pickupSlotAt().withOffsetSameInstant(ZoneOffset.UTC);
++            if (slotUtc.isBefore(vessel.berthWindowStart()) || slotUtc.isAfter(vessel.berthWindowEnd())) {
++                errors.add(new FieldViolation(
++                        "pickupSlotAt",
++                        "Pickup slot must be within vessel berth window ("
++                                + vessel.berthWindowStart() + " to " + vessel.berthWindowEnd() + ")."));
++            }
++        }
++        return errors;
+     }
+ }
+diff --git a/workspace/backend/src/main/java/port/customs/web/ContainerController.java b/workspace/backend/src/main/java/port/customs/web/ContainerController.java
+index 25ae487..901cf4d 100644
+--- a/workspace/backend/src/main/java/port/customs/web/ContainerController.java
++++ b/workspace/backend/src/main/java/port/customs/web/ContainerController.java
+@@ -1,5 +1,6 @@
+ package port.customs.web;
+ 
++import org.springframework.http.HttpHeaders;
+ import org.springframework.http.ResponseEntity;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -12,6 +13,7 @@ import port.customs.model.ContainerDto;
+ import port.customs.model.ContainerPageDto;
+ import port.customs.model.UpdateBerthWindowRequest;
+ import port.customs.service.ContainerService;
++import port.customs.service.HeaderParsingUtils;
+ 
+ @RestController
+ @RequestMapping("/api/v1/containers")
+@@ -35,14 +37,19 @@ public class ContainerController {
+ 
+     @GetMapping("/{id}")
+     public ResponseEntity<ContainerDto> getContainer(@PathVariable long id) {
+-        // Baseline defect: omits ETag response header.
+-        return ResponseEntity.ok(containerService.getContainer(id));
++        ContainerDto dto = containerService.getContainer(id);
++        return ResponseEntity.ok()
++                .header(HttpHeaders.ETAG, HeaderParsingUtils.strongEtag(dto.version()))
++                .body(dto);
+     }
+ 
+     @PutMapping("/{id}/berth-window")
+     public ResponseEntity<ContainerDto> updateBerthWindow(
+             @PathVariable long id,
+             @RequestBody UpdateBerthWindowRequest request) {
+-        return ResponseEntity.ok(containerService.updateBerthWindow(id, request));
++        ContainerDto updated = containerService.updateBerthWindow(id, request);
++        return ResponseEntity.ok()
++                .header(HttpHeaders.ETAG, HeaderParsingUtils.strongEtag(updated.version()))
++                .body(updated);
+     }
+ }
+diff --git a/workspace/backend/src/main/java/port/customs/web/ManifestController.java b/workspace/backend/src/main/java/port/customs/web/ManifestController.java
+index e1d44db..258d4ba 100644
+--- a/workspace/backend/src/main/java/port/customs/web/ManifestController.java
++++ b/workspace/backend/src/main/java/port/customs/web/ManifestController.java
+@@ -30,8 +30,7 @@ public class ManifestController {
+ 
+     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+     public ResponseEntity<ManifestUploadDto> uploadManifest(
+-            // Baseline defect: expects part name "manifestFile" instead of contract part "file".
+-            @RequestParam("manifestFile") MultipartFile file,
++            @RequestParam(value = "file", required = false) MultipartFile file,
+             @RequestParam(value = "vesselId", required = false) Long vesselId,
+             @RequestParam(value = "manifestRef", required = false) String manifestRef,
+             @RequestParam(value = "declarantCode", required = false) String declarantCode,
+diff --git a/workspace/backend/src/main/java/port/customs/web/ReleaseController.java b/workspace/backend/src/main/java/port/customs/web/ReleaseController.java
+index b577e10..acc7d93 100644
+--- a/workspace/backend/src/main/java/port/customs/web/ReleaseController.java
++++ b/workspace/backend/src/main/java/port/customs/web/ReleaseController.java
+@@ -1,6 +1,7 @@
+ package port.customs.web;
+ 
+ import java.util.List;
++import org.springframework.http.HttpHeaders;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.http.ResponseEntity;
+ import org.springframework.web.bind.annotation.GetMapping;
+@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ import port.customs.model.CreateReleaseRequest;
+ import port.customs.model.ReleaseDto;
++import port.customs.service.HeaderParsingUtils;
+ import port.customs.service.ReleaseService;
+ 
+ @RestController
+@@ -33,8 +35,11 @@ public class ReleaseController {
+             @RequestBody CreateReleaseRequest request,
+             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+             @RequestHeader(value = "If-Match", required = false) String ifMatch) {
+-        // Baseline defect: does not attach ETag or Idempotency-Key response headers.
+-        ReleaseDto created = releaseService.createRelease(request, idempotencyKey, ifMatch);
+-        return ResponseEntity.status(HttpStatus.CREATED).body(created);
++        ReleaseDto result = releaseService.createRelease(request, idempotencyKey, ifMatch);
++        HttpStatus status = result.idempotentReplay() ? HttpStatus.OK : HttpStatus.CREATED;
++        return ResponseEntity.status(status)
++                .header(HttpHeaders.ETAG, HeaderParsingUtils.strongEtag(result.containerVersion()))
++                .header("Idempotency-Key", result.idempotencyKey())
++                .body(result);
+     }
+ }
+diff --git a/workspace/frontend/src/api/containersApi.ts b/workspace/frontend/src/api/containersApi.ts
+index 4f9ad28..fb84714 100644
+--- a/workspace/frontend/src/api/containersApi.ts
++++ b/workspace/frontend/src/api/containersApi.ts
+@@ -1,4 +1,5 @@
+ import { httpClient } from './httpClient';
++import { normalizeContainerPage, normalizeContainerRow } from './normalizer';
+ import type {
+   LegacyContainerPage,
+   LegacyContainerRow,
+@@ -26,10 +27,8 @@ export async function fetchVessels(): Promise<VesselSummary[]> {
+ export async function fetchContainers(
+   params: ContainerQueryParams,
+ ): Promise<LegacyContainerPage> {
+-  // Baseline defect: forwards 1-based page directly to 0-based Spring endpoint
+-  // and expects snake_case {items, total_elements} payload.
+   const query: Record<string, string | number> = {
+-    page: params.page,
++    page: Math.max(params.page - 1, 0),
+     size: params.size,
+   };
+   if (params.vesselId) {
+@@ -41,17 +40,16 @@ export async function fetchContainers(
+   if (params.q && params.q.trim()) {
+     query.q = params.q.trim();
+   }
+-  const response = await httpClient.get<LegacyContainerPage>('/api/v1/containers', {
+-    params: query,
+-  });
+-  return response.data;
++  const response = await httpClient.get('/api/v1/containers', { params: query });
++  return normalizeContainerPage(response.data);
+ }
+ 
+ export async function fetchContainerById(id: number): Promise<ContainerWithEtag> {
+-  const response = await httpClient.get<LegacyContainerRow>(`/api/v1/containers/${id}`);
++  const response = await httpClient.get(`/api/v1/containers/${id}`);
++  const rawEtag = response.headers['etag'];
+   return {
+-    container: response.data,
+-    etag: null,
++    container: normalizeContainerRow(response.data),
++    etag: typeof rawEtag === 'string' && rawEtag.trim() ? rawEtag.trim() : null,
+   };
+ }
+ 
+@@ -59,9 +57,8 @@ export async function updateContainerBerthWindow(
+   id: number,
+   berthPickupAt: string,
+ ): Promise<LegacyContainerRow> {
+-  const response = await httpClient.put<LegacyContainerRow>(
+-    `/api/v1/containers/${id}/berth-window`,
+-    { berthPickupAt },
+-  );
+-  return response.data;
++  const response = await httpClient.put(`/api/v1/containers/${id}/berth-window`, {
++    berthPickupAt,
++  });
++  return normalizeContainerRow(response.data);
+ }
+diff --git a/workspace/frontend/src/api/manifestsApi.ts b/workspace/frontend/src/api/manifestsApi.ts
+index 25fd0ae..526f139 100644
+--- a/workspace/frontend/src/api/manifestsApi.ts
++++ b/workspace/frontend/src/api/manifestsApi.ts
+@@ -16,14 +16,16 @@ export async function fetchManifests(): Promise<ManifestRecord[]> {
+ }
+ 
+ export async function uploadManifest(payload: UploadManifestPayload): Promise<ManifestRecord> {
+-  // Baseline defect: posts application/json instead of multipart/form-data FormData.
+-  const response = await httpClient.post<ManifestRecord>('/api/v1/manifests', {
+-    vesselId: payload.vesselId,
+-    manifestRef: payload.manifestRef,
+-    declarantCode: payload.declarantCode,
+-    berthWindowAt: payload.berthWindowAt,
+-    totalDeclaredDutyUsd: payload.totalDeclaredDutyUsd,
+-    filename: payload.file ? payload.file.name : '',
+-  });
++  const form = new FormData();
++  if (payload.file) {
++    form.append('file', payload.file, payload.file.name);
++  }
++  form.append('vesselId', String(payload.vesselId));
++  form.append('manifestRef', payload.manifestRef);
++  form.append('declarantCode', payload.declarantCode);
++  form.append('berthWindowAt', payload.berthWindowAt);
++  form.append('totalDeclaredDutyUsd', payload.totalDeclaredDutyUsd);
++
++  const response = await httpClient.post<ManifestRecord>('/api/v1/manifests', form);
+   return response.data;
+ }
+diff --git a/workspace/frontend/src/api/normalizer.ts b/workspace/frontend/src/api/normalizer.ts
+new file mode 100644
+index 0000000..2946b56
+--- /dev/null
++++ b/workspace/frontend/src/api/normalizer.ts
+@@ -0,0 +1,65 @@
++import type { LegacyContainerPage, LegacyContainerRow } from '../types/customs';
++
++interface SpringContainerRaw {
++  id: number;
++  containerNo: string;
++  billOfLading: string;
++  vesselId: number;
++  vesselCode: string;
++  berthCode: string;
++  hsCode: string;
++  declaredValueUsd: string | number;
++  dutyRatePct: string | number;
++  dutyAmountUsd: string | number;
++  clearanceStatus: string;
++  berthPickupAt: string;
++  consigneeCode: string;
++  activeHoldCount: number;
++  version: number;
++  updatedAt: string;
++}
++
++interface SpringContainerPageRaw {
++  content?: SpringContainerRaw[];
++  items?: SpringContainerRaw[];
++  pageIndex: number;
++  pageSize: number;
++  totalElements: number;
++  totalPages: number;
++}
++
++export function normalizeContainerRow(raw: SpringContainerRaw): LegacyContainerRow {
++  return {
++    id: raw.id,
++    container_no: raw.containerNo,
++    bill_of_lading: raw.billOfLading,
++    vessel_id: raw.vesselId,
++    vessel_code: raw.vesselCode,
++    berth_code: raw.berthCode,
++    hs_code: raw.hsCode,
++    declared_value_usd: raw.declaredValueUsd,
++    duty_rate_pct: raw.dutyRatePct,
++    duty_amount_usd: raw.dutyAmountUsd,
++    clearance_status: raw.clearanceStatus,
++    berth_pickup_at: raw.berthPickupAt,
++    consignee_code: raw.consigneeCode,
++    active_hold_count: raw.activeHoldCount,
++    version: raw.version,
++    updated_at: raw.updatedAt,
++  };
++}
++
++export function normalizeContainerPage(raw: SpringContainerPageRaw): LegacyContainerPage {
++  const sourceRows = Array.isArray(raw.content)
++    ? raw.content
++    : Array.isArray(raw.items)
++      ? raw.items
++      : [];
++  return {
++    items: sourceRows.map(normalizeContainerRow),
++    page_index: raw.pageIndex + 1,
++    page_size: raw.pageSize,
++    total_elements: raw.totalElements,
++    total_pages: raw.totalPages,
++  };
++}
+diff --git a/workspace/frontend/src/api/releasesApi.ts b/workspace/frontend/src/api/releasesApi.ts
+index cdf412e..d668532 100644
+--- a/workspace/frontend/src/api/releasesApi.ts
++++ b/workspace/frontend/src/api/releasesApi.ts
+@@ -5,8 +5,8 @@ export interface SubmitReleaseParams {
+   containerId: number;
+   brokerCode: string;
+   pickupSlotAt: string;
+-  idempotencyKey?: string;
+-  ifMatch?: string | null;
++  idempotencyKey: string;
++  ifMatch: string;
+ }
+ 
+ export async function fetchReleases(): Promise<ReleaseRecord[]> {
+@@ -15,11 +15,19 @@ export async function fetchReleases(): Promise<ReleaseRecord[]> {
+ }
+ 
+ export async function submitRelease(params: SubmitReleaseParams): Promise<ReleaseRecord> {
+-  // Baseline defect: omits Idempotency-Key and If-Match headers completely.
+-  const response = await httpClient.post<ReleaseRecord>('/api/v1/releases', {
+-    containerId: params.containerId,
+-    brokerCode: params.brokerCode,
+-    pickupSlotAt: params.pickupSlotAt,
+-  });
++  const response = await httpClient.post<ReleaseRecord>(
++    '/api/v1/releases',
++    {
++      containerId: params.containerId,
++      brokerCode: params.brokerCode,
++      pickupSlotAt: params.pickupSlotAt,
++    },
++    {
++      headers: {
++        'Idempotency-Key': params.idempotencyKey,
++        'If-Match': params.ifMatch,
++      },
++    },
++  );
+   return response.data;
+ }
+diff --git a/workspace/frontend/src/components/BerthWindowModal.vue b/workspace/frontend/src/components/BerthWindowModal.vue
+index 60f9ccd..698e637 100644
+--- a/workspace/frontend/src/components/BerthWindowModal.vue
++++ b/workspace/frontend/src/components/BerthWindowModal.vue
+@@ -2,7 +2,11 @@
+ import { ref, watch } from 'vue';
+ import { updateContainerBerthWindow } from '../api/containersApi';
+ import type { LegacyContainerRow } from '../types/customs';
+-import { formatUtcForInput, serializeDatetimeInput } from '../utils/formatters';
++import {
++  extractProblemDetails,
++  formatUtcForInput,
++  serializeDatetimeInput,
++} from '../utils/formatters';
+ 
+ const props = defineProps<{
+   container: LegacyContainerRow | null;
+@@ -29,7 +33,7 @@ watch(
+ );
+ 
+ async function saveBerthWindow(): Promise<void> {
+-  if (!props.container) {
++  if (!props.container || saving.value) {
+     return;
+   }
+   saving.value = true;
+@@ -43,7 +47,12 @@ async function saveBerthWindow(): Promise<void> {
+     emit('saved');
+     emit('close');
+   } catch (err: unknown) {
+-    generalError.value = err instanceof Error ? err.message : 'Failed to update berth window';
++    const parsed = extractProblemDetails(err);
++    if (parsed.fieldErrors.berthPickupAt) {
++      fieldError.value = parsed.fieldErrors.berthPickupAt;
++    } else {
++      generalError.value = parsed.detail;
++    }
+   } finally {
+     saving.value = false;
+   }
+diff --git a/workspace/frontend/src/components/ManifestUploadPanel.vue b/workspace/frontend/src/components/ManifestUploadPanel.vue
+index a6ae0cc..980d0d3 100644
+--- a/workspace/frontend/src/components/ManifestUploadPanel.vue
++++ b/workspace/frontend/src/components/ManifestUploadPanel.vue
+@@ -2,7 +2,11 @@
+ import { ref } from 'vue';
+ import { uploadManifest } from '../api/manifestsApi';
+ import { useCustomsStore } from '../stores/customsStore';
+-import { formatDutyCell, serializeDatetimeInput } from '../utils/formatters';
++import {
++  extractProblemDetails,
++  formatDutyCell,
++  serializeDatetimeInput,
++} from '../utils/formatters';
+ 
+ const store = useCustomsStore();
+ 
+@@ -24,6 +28,9 @@ function onFileSelected(event: Event): void {
+ }
+ 
+ async function onUpload(): Promise<void> {
++  if (uploading.value) {
++    return;
++  }
+   uploading.value = true;
+   uploadResult.value = '';
+   generalError.value = '';
+@@ -40,8 +47,12 @@ async function onUpload(): Promise<void> {
+     uploadResult.value = `Uploaded ${created.manifestRef} (SHA-256: ${created.sha256Hex})`;
+     await store.loadManifests();
+   } catch (err: unknown) {
+-    // Baseline defect: ignores RFC-7807 fieldErrors[] array, leaving inline errors blank.
+-    generalError.value = err instanceof Error ? err.message : 'Manifest upload failed';
++    const parsed = extractProblemDetails(err);
++    if (Object.keys(parsed.fieldErrors).length > 0) {
++      fieldErrors.value = parsed.fieldErrors;
++    } else {
++      generalError.value = parsed.detail;
++    }
+   } finally {
+     uploading.value = false;
+   }
+diff --git a/workspace/frontend/src/components/ReleaseModal.vue b/workspace/frontend/src/components/ReleaseModal.vue
+index 2d77f1e..d7f7e60 100644
+--- a/workspace/frontend/src/components/ReleaseModal.vue
++++ b/workspace/frontend/src/components/ReleaseModal.vue
+@@ -3,7 +3,11 @@ import { ref, watch } from 'vue';
+ import { fetchContainerById } from '../api/containersApi';
+ import { submitRelease } from '../api/releasesApi';
+ import type { LegacyContainerRow } from '../types/customs';
+-import { formatUtcForInput, serializeDatetimeInput } from '../utils/formatters';
++import {
++  extractProblemDetails,
++  formatUtcForInput,
++  serializeDatetimeInput,
++} from '../utils/formatters';
+ 
+ const props = defineProps<{
+   container: LegacyContainerRow | null;
+@@ -14,8 +18,9 @@ const emit = defineEmits<{
+   (e: 'released', releaseCode: string): void;
+ }>();
+ 
+-const currentEtag = ref<string>('none');
++const currentEtag = ref<string>('');
+ const currentStatus = ref<string>('');
++const idempotencyKey = ref<string>('');
+ const brokerCode = ref<string>('BRK-PORT-09');
+ const pickupSlot = ref<string>('');
+ const conflictMessage = ref<string>('');
+@@ -23,17 +28,23 @@ const generalError = ref<string>('');
+ const fieldErrors = ref<Record<string, string>>({});
+ const submitting = ref<boolean>(false);
+ 
++function generateKey(containerId: number): string {
++  const rand = Math.random().toString(36).slice(2, 10).toUpperCase();
++  return `IDEMP-ALT-${containerId}-${Date.now()}-${rand}`;
++}
++
+ async function loadLatest(id: number): Promise<void> {
+   conflictMessage.value = '';
+   generalError.value = '';
+   fieldErrors.value = {};
++  idempotencyKey.value = generateKey(id);
+   try {
+     const res = await fetchContainerById(id);
+-    currentEtag.value = res.etag ?? 'none';
+-    currentStatus.value = res.container.clearance_status ?? '';
++    currentEtag.value = res.etag ?? `"${res.container.version}"`;
++    currentStatus.value = res.container.clearance_status;
+     pickupSlot.value = formatUtcForInput(res.container.berth_pickup_at);
+   } catch (err: unknown) {
+-    generalError.value = err instanceof Error ? err.message : 'Unable to refresh container';
++    generalError.value = extractProblemDetails(err).detail;
+   }
+ }
+ 
+@@ -49,21 +60,32 @@ watch(
+ );
+ 
+ async function onSubmitRelease(): Promise<void> {
+-  if (!props.container) {
++  if (!props.container || submitting.value) {
+     return;
+   }
+   submitting.value = true;
++  conflictMessage.value = '';
+   generalError.value = '';
++  fieldErrors.value = {};
+   try {
+     const res = await submitRelease({
+       containerId: props.container.id,
+       brokerCode: brokerCode.value,
+       pickupSlotAt: serializeDatetimeInput(pickupSlot.value),
++      idempotencyKey: idempotencyKey.value,
++      ifMatch: currentEtag.value,
+     });
+     emit('released', res.releaseCode);
+     emit('close');
+   } catch (err: unknown) {
+-    generalError.value = err instanceof Error ? err.message : 'Release request failed';
++    const parsed = extractProblemDetails(err);
++    if (parsed.status === 409) {
++      conflictMessage.value = parsed.detail;
++    } else if (parsed.status === 422 && Object.keys(parsed.fieldErrors).length > 0) {
++      fieldErrors.value = parsed.fieldErrors;
++    } else {
++      generalError.value = parsed.detail;
++    }
+   } finally {
+     submitting.value = false;
+   }
+diff --git a/workspace/frontend/src/utils/formatters.ts b/workspace/frontend/src/utils/formatters.ts
+index 769b424..3da74b6 100644
+--- a/workspace/frontend/src/utils/formatters.ts
++++ b/workspace/frontend/src/utils/formatters.ts
+@@ -1,13 +1,37 @@
+-// Baseline defect: naive string concatenation / coercion produces NaN on BigDecimal strings,
+-// and naive datetime-local values are sent without UTC offset (causing Spring HTTP 400).
++import axios from 'axios';
++import type { ProblemDetailPayload } from '../types/customs';
++
++export function parseUsdToCents(val: string | number | undefined): number {
++  if (val === undefined || val === null) {
++    return 0;
++  }
++  const normalized = String(val).replace(/[$,\s]/g, '').trim();
++  if (!normalized || !/^-?\d+(?:\.\d+)?$/.test(normalized)) {
++    return 0;
++  }
++  const negative = normalized.startsWith('-');
++  const unsigned = negative ? normalized.slice(1) : normalized;
++  const [wholePart, fracPart = ''] = unsigned.split('.');
++  const paddedFrac = (fracPart + '00').slice(0, 2);
++  const cents = Number.parseInt(wholePart, 10) * 100 + Number.parseInt(paddedFrac, 10);
++  return negative ? -cents : cents;
++}
++
++export function formatCentsUsd(cents: number): string {
++  const negative = cents < 0;
++  const absCents = Math.abs(cents);
++  const whole = Math.floor(absCents / 100);
++  const rem = String(absCents % 100).padStart(2, '0');
++  const withCommas = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
++  return `${negative ? '-' : ''}$${withCommas}.${rem}`;
++}
+ 
+ export function computeDutyTotalDisplay(values: Array<string | number | undefined>): string {
+-  let acc: unknown = 0;
++  let totalCents = 0;
+   for (const val of values) {
+-    acc = (acc as number) + (val as unknown as number);
++    totalCents += parseUsdToCents(val);
+   }
+-  const num = Number(acc);
+-  return `$${num.toFixed(2)}`;
++  return formatCentsUsd(totalCents);
+ }
+ 
+ export function formatUtcForInput(isoValue: string | undefined): string {
+@@ -18,14 +42,47 @@ export function formatUtcForInput(isoValue: string | undefined): string {
+ }
+ 
+ export function serializeDatetimeInput(localValue: string): string {
+-  // Baseline defect: sends naive "YYYY-MM-DDTHH:MM" without seconds or UTC 'Z' suffix.
+-  return localValue.trim();
++  const trimmed = localValue.trim();
++  if (!trimmed) {
++    return '';
++  }
++  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)) {
++    return `${trimmed}:00Z`;
++  }
++  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(trimmed)) {
++    return `${trimmed}Z`;
++  }
++  return trimmed;
+ }
+ 
+ export function formatDutyCell(val: string | number | undefined): string {
+-  if (val === undefined || val === null) {
+-    return '$NaN';
++  return formatCentsUsd(parseUsdToCents(val));
++}
++
++export function extractProblemDetails(err: unknown): {
++  status: number;
++  detail: string;
++  fieldErrors: Record<string, string>;
++} {
++  if (axios.isAxiosError<ProblemDetailPayload>(err) && err.response) {
++    const payload = err.response.data;
++    const fieldErrors: Record<string, string> = {};
++    if (payload && Array.isArray(payload.fieldErrors)) {
++      for (const item of payload.fieldErrors) {
++        if (item && typeof item.field === 'string' && typeof item.message === 'string') {
++          fieldErrors[item.field] = item.message;
++        }
++      }
++    }
++    return {
++      status: err.response.status,
++      detail: payload?.detail || err.message || 'Request failed',
++      fieldErrors,
++    };
+   }
+-  const num = Number(val);
+-  return Number.isNaN(num) ? '$NaN' : `$${num.toFixed(2)}`;
++  return {
++    status: 0,
++    detail: err instanceof Error ? err.message : 'Unexpected error',
++    fieldErrors: {},
++  };
+ }

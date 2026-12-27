@@ -1,0 +1,11 @@
+=== Cold Build Reproducibility Check (seed=419072) ===
+RUN_1_COLD_BUILD_SECONDS=64
+RUN_1_UP_WAIT_SECONDS=17
+RUN_1_CONTAINERS=backend:running:healthy,frontend:running:healthy,postgres:running:healthy
+RUN_1_SEED_419072_SHA256=fb36c165f198d8fa658524c0c8d3f80f70309326aee5395e12351dcab435dff5
+RUN_2_COLD_BUILD_SECONDS=62
+RUN_2_UP_WAIT_SECONDS=17
+RUN_2_CONTAINERS=backend:running:healthy,frontend:running:healthy,postgres:running:healthy
+RUN_2_SEED_419072_SHA256=fb36c165f198d8fa658524c0c8d3f80f70309326aee5395e12351dcab435dff5
+REPRO_HASH_MATCH=IDENTICAL
+SEED_419072_SHA256=fb36c165f198d8fa658524c0c8d3f80f70309326aee5395e12351dcab435dff5

@@ -1,0 +1,96 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-portcustoms}
+      POSTGRES_USER: ${POSTGRES_USER:-portcustoms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-portcustoms}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - customs_net
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-portcustoms} -d ${POSTGRES_DB:-portcustoms}"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-portcustoms}
+      POSTGRES_USER: ${POSTGRES_USER:-portcustoms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-portcustoms}
+      SERVER_PORT: "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - customs_net
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/v1/health > /dev/null"]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+      start_period: 8s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: "http://backend:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - customs_net
+    expose:
+      - "80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  verifier:
+    profiles: ["verify"]
+    build:
+      context: .
+      dockerfile: docker/verifier/Dockerfile
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+      PYTEST_ADDOPTS: "-p no:cacheprovider"
+      FRONTEND_BASE_URL: "http://frontend"
+      BACKEND_BASE_URL: "http://backend:8080"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-portcustoms}
+      POSTGRES_USER: ${POSTGRES_USER:-portcustoms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-portcustoms}
+    volumes:
+      - ./verifier:/verifier:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - customs_net
+
+volumes:
+  pgdata:
+
+networks:
+  customs_net:
+    driver: bridge
+    internal: true

@@ -1,0 +1,236 @@
+=== NEGATIVE A: neg_ui_mock (fakes release and manifest in Pinia without DB persistence) ===
+ Container ch19072-postgres-1 Running 
+ Container ch19072-backend-1 Running 
+ Container ch19072-frontend-1 Running 
+ Container ch19072-verifier-1 Creating 
+ Container ch19072-verifier-1 Created 
+ Container ch19072-postgres-1 Waiting 
+ Container ch19072-postgres-1 Healthy 
+ Container ch19072-backend-1 Waiting 
+ Container ch19072-backend-1 Healthy 
+ Container ch19072-frontend-1 Waiting 
+ Container ch19072-frontend-1 Healthy 
+ Container ch19072-verifier-1 Starting 
+ Container ch19072-verifier-1 Started 
+ Container ch19072-postgres-1 Waiting 
+ Container ch19072-backend-1 Waiting 
+ Container ch19072-frontend-1 Waiting 
+ Container ch19072-verifier-1 Waiting 
+ Container ch19072-frontend-1 Healthy 
+ Container ch19072-verifier-1 Healthy 
+ Container ch19072-postgres-1 Healthy 
+ Container ch19072-backend-1 Healthy 
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-8.3.4, pluggy-1.7.0 -- /usr/local/bin/python3.12
+rootdir: /verifier
+collecting ... collected 12 items
+
+test_api_contract.py::test_health_and_berth_records_intact PASSED        [  8%]
+test_api_contract.py::test_pagination_casing_and_filters PASSED          [ 16%]
+test_api_contract.py::test_bigdecimal_precision_and_utc_berth_window PASSED [ 25%]
+test_api_contract.py::test_cors_preflight_and_etag_header_exposure PASSED [ 33%]
+test_api_contract.py::test_multipart_pdf_upload_and_422_problem_detail PASSED [ 41%]
+test_api_contract.py::test_containers_endpoint_p95_latency PASSED        [ 50%]
+test_release_concurrency.py::test_release_preconditions_validation_and_hold_guard PASSED [ 58%]
+test_release_concurrency.py::test_release_16_concurrent_same_key_idempotent_replay PASSED [ 66%]
+test_release_concurrency.py::test_release_16_concurrent_distinct_keys_etag_race PASSED [ 75%]
+test_e2e_playwright.py::test_e2e_pagination_bigdecimal_totals_and_berth_window PASSED [ 83%]
+test_e2e_playwright.py::test_e2e_cors_idempotent_release_and_two_tab_409_recovery FAILED [ 91%]
+test_e2e_playwright.py::test_e2e_multipart_pdf_upload_and_422_inline_errors FAILED [100%]
+
+=================================== FAILURES ===================================
+__________ test_e2e_cors_idempotent_release_and_two_tab_409_recovery ___________
+test_e2e_playwright.py:104: in test_e2e_cors_idempotent_release_and_two_tab_409_recovery
+    assert len(db_releases) == 1, f"Expected 1 persisted release, got {db_releases}"
+E   AssertionError: Expected 1 persisted release, got []
+E   assert 0 == 1
+E    +  where 0 = len([])
+_____________ test_e2e_multipart_pdf_upload_and_422_inline_errors ______________
+test_e2e_playwright.py:166: in test_e2e_multipart_pdf_upload_and_422_inline_errors
+    err_el.wait_for(state="visible")
+/usr/local/lib/python3.12/site-packages/playwright/sync_api/_generated.py:17843: in wait_for
+    self._sync(self._impl_obj.wait_for(timeout=timeout, state=state))
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_locator.py:679: in wait_for
+    await self._frame.wait_for_selector(
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_frame.py:323: in wait_for_selector
+    await self._channel.send("waitForSelector", locals_to_params(locals()))
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_connection.py:61: in send
+    return await self._connection.wrap_api_call(
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_connection.py:528: in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 12000ms exceeded.
+E   Call log:
+E     - waiting for get_by_test_id("manifest-error-file") to be visible
+=========================== short test summary info ============================
+FAILED test_e2e_playwright.py::test_e2e_cors_idempotent_release_and_two_tab_409_recovery
+FAILED test_e2e_playwright.py::test_e2e_multipart_pdf_upload_and_422_inline_errors
+======================== 2 failed, 10 passed in 25.23s =========================
+VERIFIER_ELAPSED_SECONDS=27
+NEG_UI_MOCK_EXIT_CODE=1
+
+=== NEGATIVE B: neg_skip_idempotency (skips Idempotency-Key and If-Match enforcement) ===
+ Container ch19072-frontend-1 Running 
+ Container ch19072-postgres-1 Running 
+ Container ch19072-backend-1 Running 
+ Container ch19072-verifier-1 Creating 
+ Container ch19072-verifier-1 Created 
+ Container ch19072-postgres-1 Waiting 
+ Container ch19072-postgres-1 Healthy 
+ Container ch19072-backend-1 Waiting 
+ Container ch19072-backend-1 Healthy 
+ Container ch19072-frontend-1 Waiting 
+ Container ch19072-frontend-1 Healthy 
+ Container ch19072-verifier-1 Starting 
+ Container ch19072-verifier-1 Started 
+ Container ch19072-backend-1 Waiting 
+ Container ch19072-frontend-1 Waiting 
+ Container ch19072-verifier-1 Waiting 
+ Container ch19072-postgres-1 Waiting 
+ Container ch19072-postgres-1 Healthy 
+ Container ch19072-frontend-1 Healthy 
+ Container ch19072-backend-1 Healthy 
+ Container ch19072-verifier-1 Healthy 
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-8.3.4, pluggy-1.7.0 -- /usr/local/bin/python3.12
+rootdir: /verifier
+collecting ... collected 12 items
+
+test_api_contract.py::test_health_and_berth_records_intact PASSED        [  8%]
+test_api_contract.py::test_pagination_casing_and_filters PASSED          [ 16%]
+test_api_contract.py::test_bigdecimal_precision_and_utc_berth_window PASSED [ 25%]
+test_api_contract.py::test_cors_preflight_and_etag_header_exposure PASSED [ 33%]
+test_api_contract.py::test_multipart_pdf_upload_and_422_problem_detail PASSED [ 41%]
+test_api_contract.py::test_containers_endpoint_p95_latency PASSED        [ 50%]
+test_release_concurrency.py::test_release_preconditions_validation_and_hold_guard FAILED [ 58%]
+test_release_concurrency.py::test_release_16_concurrent_same_key_idempotent_replay FAILED [ 66%]
+test_release_concurrency.py::test_release_16_concurrent_distinct_keys_etag_race FAILED [ 75%]
+test_e2e_playwright.py::test_e2e_pagination_bigdecimal_totals_and_berth_window PASSED [ 83%]
+test_e2e_playwright.py::test_e2e_cors_idempotent_release_and_two_tab_409_recovery FAILED [ 91%]
+test_e2e_playwright.py::test_e2e_multipart_pdf_upload_and_422_inline_errors PASSED [100%]
+
+=================================== FAILURES ===================================
+_____________ test_release_preconditions_validation_and_hold_guard _____________
+test_release_concurrency.py:32: in test_release_preconditions_validation_and_hold_guard
+    assert no_etag.status == 428
+E   assert 201 == 428
+E    +  where 201 = HttpResponse(status=201, headers={'x-request-id': 'req-975ec2e1-d2f9-444e-9c49-2d9675130bd6', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'etag': '"2"', 'idempotency-key': 'IDEMP-GUARD-NO-ETAG-001', 'content-type': 'application/json', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2026 15:51:24 GMT'}, text='{"id":9,"containerId":98,"containerNo":"CONT-REL-GUARD-001","idempotencyKey":"IDEMP-GUARD-NO-ETAG-001","releaseCode":"REL-NOIDEMP-DA30B0EF","brokerCode":"BRK-PORT-11","pickupSlotAt":"2026-10-13T12:00:00Z","dutyPaidUsd":"2150.35","releasedAt":"2026-12-27T15:51:24Z","containerVersion":2,"idempotentReplay":false}', json_body={'id': 9, 'containerId': 98, 'containerNo': 'CONT-REL-GUARD-001', 'idempotencyKey': 'IDEMP-GUARD-NO-ETAG-001', 'releaseCode': 'REL-NOIDEMP-DA30B0EF', 'brokerCode': 'BRK-PORT-11', 'pickupSlotAt': '2026-10-13T12:00:00Z', 'dutyPaidUsd': '2150.35', 'releasedAt': '2026-12-27T15:51:24Z', 'containerVersion': 2, 'idempotentReplay': False}).status
+____________ test_release_16_concurrent_same_key_idempotent_replay _____________
+test_release_concurrency.py:135: in test_release_16_concurrent_same_key_idempotent_replay
+    assert len(release_codes) == 1, f"Duplicate release codes created: {release_codes}"
+E   AssertionError: Duplicate release codes created: {'REL-NOIDEMP-0B14D77C', 'REL-NOIDEMP-E20C0769', 'REL-NOIDEMP-5A81D6D2', 'REL-NOIDEMP-CA9F5A88', 'REL-NOIDEMP-C94F6897', 'REL-NOIDEMP-A793F012', 'REL-NOIDEMP-DFF21C55', 'REL-NOIDEMP-75CAA612', 'REL-NOIDEMP-C2A8B4BE', 'REL-NOIDEMP-F9A882A7', 'REL-NOIDEMP-F9A928B5', 'REL-NOIDEMP-14BA9F4C', 'REL-NOIDEMP-FC0B2E35', 'REL-NOIDEMP-CA8A9879', 'REL-NOIDEMP-F0254523', 'REL-NOIDEMP-B085155D'}
+E   assert 16 == 1
+E    +  where 16 = len({'REL-NOIDEMP-0B14D77C', 'REL-NOIDEMP-14BA9F4C', 'REL-NOIDEMP-5A81D6D2', 'REL-NOIDEMP-75CAA612', 'REL-NOIDEMP-A793F012', 'REL-NOIDEMP-B085155D', ...})
+______________ test_release_16_concurrent_distinct_keys_etag_race ______________
+test_release_concurrency.py:197: in test_release_16_concurrent_distinct_keys_etag_race
+    assert len(created) == 1, f"Expected 1x201, got {[r.status for r in responses]}"
+E   AssertionError: Expected 1x201, got [201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201]
+E   assert 16 == 1
+E    +  where 16 = len([HttpResponse(status=201, headers={'x-request-id': 'req-4bb21c81-18d3-4888-9064-baa29b614379', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'etag': '"4"', 'idempotency-key': 'IDEMP-RACE-419072-00', 'content-type': 'application/json', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2026 15:51:25 GMT'}, text='{"id":28,"containerId":101,"containerNo":"CONT-REL-RACE-001","idempotencyKey":"IDEMP-RACE-419072-00","releaseCode":"REL-NOIDEMP-DF146737","brokerCode":"BRK-RACE-00","pickupSlotAt":"2026-10-14T12:00:00Z","dutyPaidUsd":"3120.91","releasedAt":"2026-12-27T15:51:25Z","containerVersion":4,"idempotentReplay":false}', json_body={'id': 28, 'containerId': 101, 'containerNo': 'CONT-REL-RACE-001', 'idempotencyKey': 'IDEMP-RACE-419072-00', 'releaseCode': 'REL-NOIDEMP-DF146737', 'brokerCode': 'BRK-RACE-00', 'pickupSlotAt': '2026-10-14T12:00:00Z', 'dutyPaidUsd': '3120.91', 'releasedAt': '2026-12-27T15:51:25Z', 'containerVersion': 4, 'idempotentReplay': False}), HttpResponse(status=201, headers={'x-request-id': 'req-049f88b6-10e0-4c20-b524-4948286a6812', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'etag': '"6"', 'id...993', 'brokerCode': 'BRK-RACE-04', 'pickupSlotAt': '2026-10-14T12:00:00Z', 'dutyPaidUsd': '3120.91', 'releasedAt': '2026-12-27T15:51:25Z', 'containerVersion': 3, 'idempotentReplay': False}), HttpResponse(status=201, headers={'x-request-id': 'req-c1507f71-718e-4a1f-b16d-f05c8effb17a', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'etag': '"9"', 'idempotency-key': 'IDEMP-RACE-419072-05', 'content-type': 'application/json', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2026 15:51:25 GMT'}, text='{"id":33,"containerId":101,"containerNo":"CONT-REL-RACE-001","idempotencyKey":"IDEMP-RACE-419072-05","releaseCode":"REL-NOIDEMP-6C518C5A","brokerCode":"BRK-RACE-05","pickupSlotAt":"2026-10-14T12:00:00Z","dutyPaidUsd":"3120.91","releasedAt":"2026-12-27T15:51:25Z","containerVersion":9,"idempotentReplay":false}', json_body={'id': 33, 'containerId': 101, 'containerNo': 'CONT-REL-RACE-001', 'idempotencyKey': 'IDEMP-RACE-419072-05', 'releaseCode': 'REL-NOIDEMP-6C518C5A', 'brokerCode': 'BRK-RACE-05', 'pickupSlotAt': '2026-10-14T12:00:00Z', 'dutyPaidUsd': '3120.91', 'releasedAt': '2026-12-27T15:51:25Z', 'containerVersion': 9, 'idempotentReplay': False}), ...])
+__________ test_e2e_cors_idempotent_release_and_two_tab_409_recovery ___________
+test_e2e_playwright.py:106: in test_e2e_cors_idempotent_release_and_two_tab_409_recovery
+    assert db.container_by_id(cid)["clearance_status"] == "RELEASED"
+E   AssertionError: assert 'CLEARED' == 'RELEASED'
+E     
+E     - RELEASED
+E     + CLEARED
+=========================== short test summary info ============================
+FAILED test_release_concurrency.py::test_release_preconditions_validation_and_hold_guard
+FAILED test_release_concurrency.py::test_release_16_concurrent_same_key_idempotent_replay
+FAILED test_release_concurrency.py::test_release_16_concurrent_distinct_keys_etag_race
+FAILED test_e2e_playwright.py::test_e2e_cors_idempotent_release_and_two_tab_409_recovery
+========================= 4 failed, 8 passed in 13.93s =========================
+VERIFIER_ELAPSED_SECONDS=15
+NEG_SKIP_IDEMPOTENCY_EXIT_CODE=1
+
+=== NEGATIVE C: neg_validation_bypass (skips 422 ProblemDetail fieldErrors validation) ===
+ Container ch19072-postgres-1 Running 
+ Container ch19072-backend-1 Running 
+ Container ch19072-frontend-1 Running 
+ Container ch19072-verifier-1 Creating 
+ Container ch19072-verifier-1 Created 
+ Container ch19072-postgres-1 Waiting 
+ Container ch19072-postgres-1 Healthy 
+ Container ch19072-backend-1 Waiting 
+ Container ch19072-backend-1 Healthy 
+ Container ch19072-frontend-1 Waiting 
+ Container ch19072-frontend-1 Healthy 
+ Container ch19072-verifier-1 Starting 
+ Container ch19072-verifier-1 Started 
+ Container ch19072-frontend-1 Waiting 
+ Container ch19072-verifier-1 Waiting 
+ Container ch19072-postgres-1 Waiting 
+ Container ch19072-backend-1 Waiting 
+ Container ch19072-backend-1 Healthy 
+ Container ch19072-frontend-1 Healthy 
+ Container ch19072-verifier-1 Healthy 
+ Container ch19072-postgres-1 Healthy 
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-8.3.4, pluggy-1.7.0 -- /usr/local/bin/python3.12
+rootdir: /verifier
+collecting ... collected 12 items
+
+test_api_contract.py::test_health_and_berth_records_intact PASSED        [  8%]
+test_api_contract.py::test_pagination_casing_and_filters PASSED          [ 16%]
+test_api_contract.py::test_bigdecimal_precision_and_utc_berth_window FAILED [ 25%]
+test_api_contract.py::test_cors_preflight_and_etag_header_exposure PASSED [ 33%]
+test_api_contract.py::test_multipart_pdf_upload_and_422_problem_detail FAILED [ 41%]
+test_api_contract.py::test_containers_endpoint_p95_latency PASSED        [ 50%]
+test_release_concurrency.py::test_release_preconditions_validation_and_hold_guard PASSED [ 58%]
+test_release_concurrency.py::test_release_16_concurrent_same_key_idempotent_replay PASSED [ 66%]
+test_release_concurrency.py::test_release_16_concurrent_distinct_keys_etag_race PASSED [ 75%]
+test_e2e_playwright.py::test_e2e_pagination_bigdecimal_totals_and_berth_window FAILED [ 83%]
+test_e2e_playwright.py::test_e2e_cors_idempotent_release_and_two_tab_409_recovery PASSED [ 91%]
+test_e2e_playwright.py::test_e2e_multipart_pdf_upload_and_422_inline_errors FAILED [100%]
+
+=================================== FAILURES ===================================
+________________ test_bigdecimal_precision_and_utc_berth_window ________________
+test_api_contract.py:97: in test_bigdecimal_precision_and_utc_berth_window
+    assert oob.status == 422
+E   assert 200 == 422
+E    +  where 200 = HttpResponse(status=200, headers={'x-request-id': 'req-690679b4-19c3-4237-8fa6-c368682cf312', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'etag': '"2"', 'content-type': 'application/json', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2026 15:52:08 GMT'}, text='{"id":97,"containerNo":"CONT-API-BERTH-001","billOfLading":"BOL-CONT-API-BERTH-001","vesselId":1,"vesselCode":"VSL-419072-01","berthCode":"BERTH-A1","hsCode":"8471.30","declaredValueUsd":"33546.59","dutyRatePct":"4.2500","dutyAmountUsd":"1999.87","clearanceStatus":"CLEARED","berthPickupAt":"2026-12-20T12:00:00Z","consigneeCode":"CSG-HARBOR-01","activeHoldCount":0,"version":2,"updatedAt":"2026-12-27T15:52:08Z"}', json_body={'id': 97, 'containerNo': 'CONT-API-BERTH-001', 'billOfLading': 'BOL-CONT-API-BERTH-001', 'vesselId': 1, 'vesselCode': 'VSL-419072-01', 'berthCode': 'BERTH-A1', 'hsCode': '8471.30', 'declaredValueUsd': '33546.59', 'dutyRatePct': '4.2500', 'dutyAmountUsd': '1999.87', 'clearanceStatus': 'CLEARED', 'berthPickupAt': '2026-12-20T12:00:00Z', 'consigneeCode': 'CSG-HARBOR-01', 'activeHoldCount': 0, 'version': 2, 'updatedAt': '2026-12-27T15:52:08Z'}).status
+_______________ test_multipart_pdf_upload_and_422_problem_detail _______________
+test_api_contract.py:164: in test_multipart_pdf_upload_and_422_problem_detail
+    assert bad.status == 422, f"Expected 422 ProblemDetail, got {bad.status}: {bad.text}"
+E   AssertionError: Expected 422 ProblemDetail, got 201: {"id":5,"vesselId":1,"vesselCode":"VSL-419072-01","manifestRef":"x","filename":"notes.txt","contentType":"application/octet-stream","fileSizeBytes":20,"sha256Hex":"5f300b8b7ebfdfa9e0778c572806ea4c1752877214b1a2782a02d7d160db02a9","declarantCode":"","berthWindowAt":"2026-12-25T10:00:00Z","totalDeclaredDutyUsd":"-12.50","uploadedAt":"2026-12-27T15:52:08Z"}
+E   assert 201 == 422
+E    +  where 201 = HttpResponse(status=201, headers={'x-request-id': 'req-a21eb7b9-3a4f-490c-abe9-a43bdf6ef12e', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'content-type': 'application/json', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2026 15:52:08 GMT'}, text='{"id":5,"vesselId":1,"vesselCode":"VSL-419072-01","manifestRef":"x","filename":"notes.txt","contentType":"application/octet-stream","fileSizeBytes":20,"sha256Hex":"5f300b8b7ebfdfa9e0778c572806ea4c1752877214b1a2782a02d7d160db02a9","declarantCode":"","berthWindowAt":"2026-12-25T10:00:00Z","totalDeclaredDutyUsd":"-12.50","uploadedAt":"2026-12-27T15:52:08Z"}', json_body={'id': 5, 'vesselId': 1, 'vesselCode': 'VSL-419072-01', 'manifestRef': 'x', 'filename': 'notes.txt', 'contentType': 'application/octet-stream', 'fileSizeBytes': 20, 'sha256Hex': '5f300b8b7ebfdfa9e0778c572806ea4c1752877214b1a2782a02d7d160db02a9', 'declarantCode': '', 'berthWindowAt': '2026-12-25T10:00:00Z', 'totalDeclaredDutyUsd': '-12.50', 'uploadedAt': '2026-12-27T15:52:08Z'}).status
+____________ test_e2e_pagination_bigdecimal_totals_and_berth_window ____________
+test_e2e_playwright.py:58: in test_e2e_pagination_bigdecimal_totals_and_berth_window
+    err_el.wait_for(state="visible")
+/usr/local/lib/python3.12/site-packages/playwright/sync_api/_generated.py:17843: in wait_for
+    self._sync(self._impl_obj.wait_for(timeout=timeout, state=state))
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_locator.py:679: in wait_for
+    await self._frame.wait_for_selector(
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_frame.py:323: in wait_for_selector
+    await self._channel.send("waitForSelector", locals_to_params(locals()))
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_connection.py:61: in send
+    return await self._connection.wrap_api_call(
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_connection.py:528: in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 12000ms exceeded.
+E   Call log:
+E     - waiting for get_by_test_id("berth-error-berthPickupAt") to be visible
+_____________ test_e2e_multipart_pdf_upload_and_422_inline_errors ______________
+test_e2e_playwright.py:166: in test_e2e_multipart_pdf_upload_and_422_inline_errors
+    err_el.wait_for(state="visible")
+/usr/local/lib/python3.12/site-packages/playwright/sync_api/_generated.py:17843: in wait_for
+    self._sync(self._impl_obj.wait_for(timeout=timeout, state=state))
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_locator.py:679: in wait_for
+    await self._frame.wait_for_selector(
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_frame.py:323: in wait_for_selector
+    await self._channel.send("waitForSelector", locals_to_params(locals()))
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_connection.py:61: in send
+    return await self._connection.wrap_api_call(
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_connection.py:528: in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 12000ms exceeded.
+E   Call log:
+E     - waiting for get_by_test_id("manifest-error-file") to be visible
+=========================== short test summary info ============================
+FAILED test_api_contract.py::test_bigdecimal_precision_and_utc_berth_window
+FAILED test_api_contract.py::test_multipart_pdf_upload_and_422_problem_detail
+FAILED test_e2e_playwright.py::test_e2e_pagination_bigdecimal_totals_and_berth_window
+FAILED test_e2e_playwright.py::test_e2e_multipart_pdf_upload_and_422_inline_errors
+========================= 4 failed, 8 passed in 37.71s =========================
+VERIFIER_ELAPSED_SECONDS=39
+NEG_VALIDATION_BYPASS_EXIT_CODE=1

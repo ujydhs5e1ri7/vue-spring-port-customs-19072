@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+workspace/backend/target/
+workspace/frontend/node_modules/
+workspace/frontend/dist/
+.DS_Store

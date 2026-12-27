@@ -1,0 +1,131 @@
+ Container ch19072-postgres-1 Running 
+ Container ch19072-backend-1 Running 
+ Container ch19072-frontend-1 Running 
+ Container ch19072-verifier-1 Creating 
+ Container ch19072-verifier-1 Created 
+ Container ch19072-postgres-1 Waiting 
+ Container ch19072-postgres-1 Healthy 
+ Container ch19072-backend-1 Waiting 
+ Container ch19072-backend-1 Healthy 
+ Container ch19072-frontend-1 Waiting 
+ Container ch19072-frontend-1 Healthy 
+ Container ch19072-verifier-1 Starting 
+ Container ch19072-verifier-1 Started 
+ Container ch19072-backend-1 Waiting 
+ Container ch19072-frontend-1 Waiting 
+ Container ch19072-verifier-1 Waiting 
+ Container ch19072-postgres-1 Waiting 
+ Container ch19072-postgres-1 Healthy 
+ Container ch19072-frontend-1 Healthy 
+ Container ch19072-backend-1 Healthy 
+ Container ch19072-verifier-1 Healthy 
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-8.3.4, pluggy-1.7.0 -- /usr/local/bin/python3.12
+rootdir: /verifier
+collecting ... collected 12 items
+
+test_api_contract.py::test_health_and_berth_records_intact PASSED        [  8%]
+test_api_contract.py::test_pagination_casing_and_filters PASSED          [ 16%]
+test_api_contract.py::test_bigdecimal_precision_and_utc_berth_window FAILED [ 25%]
+test_api_contract.py::test_cors_preflight_and_etag_header_exposure FAILED [ 33%]
+test_api_contract.py::test_multipart_pdf_upload_and_422_problem_detail FAILED [ 41%]
+test_api_contract.py::test_containers_endpoint_p95_latency PASSED        [ 50%]
+test_release_concurrency.py::test_release_preconditions_validation_and_hold_guard FAILED [ 58%]
+test_release_concurrency.py::test_release_16_concurrent_same_key_idempotent_replay FAILED [ 66%]
+test_release_concurrency.py::test_release_16_concurrent_distinct_keys_etag_race FAILED [ 75%]
+test_e2e_playwright.py::test_e2e_pagination_bigdecimal_totals_and_berth_window FAILED [ 83%]
+test_e2e_playwright.py::test_e2e_cors_idempotent_release_and_two_tab_409_recovery FAILED [ 91%]
+test_e2e_playwright.py::test_e2e_multipart_pdf_upload_and_422_inline_errors FAILED [100%]
+
+=================================== FAILURES ===================================
+________________ test_bigdecimal_precision_and_utc_berth_window ________________
+test_api_contract.py:82: in test_bigdecimal_precision_and_utc_berth_window
+    assert detail.header("ETag") == '"1"'
+E   assert None == '"1"'
+E    +  where None = header('ETag')
+E    +    where header = HttpResponse(status=200, headers={'x-request-id': 'req-e796304b-a4d4-42b5-8307-e20521cb3d72', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'content-type': 'application/json', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2026 15:47:44 GMT'}, text='{"id":97,"containerNo":"CONT-API-BERTH-001","billOfLading":"BOL-CONT-API-BERTH-001","vesselId":1,"vesselCode":"VSL-419072-01","berthCode":"BERTH-A1","hsCode":"8471.30","declaredValueUsd":"33546.59","dutyRatePct":"4.2500","dutyAmountUsd":"1999.87","clearanceStatus":"CLEARED","berthPickupAt":"2026-10-12T10:00:00Z","consigneeCode":"CSG-HARBOR-01","activeHoldCount":0,"version":1,"updatedAt":"2026-10-12T04:00:00Z"}', json_body={'id': 97, 'containerNo': 'CONT-API-BERTH-001', 'billOfLading': 'BOL-CONT-API-BERTH-001', 'vesselId': 1, 'vesselCode': 'VSL-419072-01', 'berthCode': 'BERTH-A1', 'hsCode': '8471.30', 'declaredValueUsd': '33546.59', 'dutyRatePct': '4.2500', 'dutyAmountUsd': '1999.87', 'clearanceStatus': 'CLEARED', 'berthPickupAt': '2026-10-12T10:00:00Z', 'consigneeCode': 'CSG-HARBOR-01', 'activeHoldCount': 0, 'version': 1, 'updatedAt': '2026-10-12T04:00:00Z'}).header
+_________________ test_cors_preflight_and_etag_header_exposure _________________
+test_api_contract.py:129: in test_cors_preflight_and_etag_header_exposure
+    assert preflight.status in (200, 204), f"Preflight failed for {origin}: {preflight.status}"
+E   AssertionError: Preflight failed for http://frontend: 403
+E   assert 403 in (200, 204)
+E    +  where 403 = HttpResponse(status=403, headers={'x-request-id': 'req-d08f8e46-dee6-49c0-a4a1-58986b7e9e3e', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2026 15:47:44 GMT'}, text='Invalid CORS request', json_body=None).status
+_______________ test_multipart_pdf_upload_and_422_problem_detail _______________
+test_api_contract.py:164: in test_multipart_pdf_upload_and_422_problem_detail
+    assert bad.status == 422, f"Expected 422 ProblemDetail, got {bad.status}: {bad.text}"
+E   AssertionError: Expected 422 ProblemDetail, got 400: {"error":"bad_request","message":"Required part 'manifestFile' is not present."}
+E   assert 400 == 422
+E    +  where 400 = HttpResponse(status=400, headers={'x-request-id': 'req-617ab95a-8961-4e8e-b6ba-e639f5b4806d', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'content-type': 'application/json', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2026 15:47:44 GMT', 'connection': 'close'}, text='{"error":"bad_request","message":"Required part \'manifestFile\' is not present."}', json_body={'error': 'bad_request', 'message': "Required part 'manifestFile' is not present."}).status
+_____________ test_release_preconditions_validation_and_hold_guard _____________
+test_release_concurrency.py:32: in test_release_preconditions_validation_and_hold_guard
+    assert no_etag.status == 428
+E   assert 201 == 428
+E    +  where 201 = HttpResponse(status=201, headers={'x-request-id': 'req-9ba48a42-1213-46b7-97ef-cc2d00739cf9', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'content-type': 'application/json', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2026 15:47:45 GMT'}, text='{"id":9,"containerId":98,"containerNo":"CONT-REL-GUARD-001","idempotencyKey":"IDEMP-GUARD-NO-ETAG-001","releaseCode":"REL-16155A65","brokerCode":"BRK-PORT-11","pickupSlotAt":"2026-10-13T12:00:00Z","dutyPaidUsd":"2150.35","releasedAt":"2026-12-27T15:47:45Z","containerVersion":2,"idempotentReplay":false}', json_body={'id': 9, 'containerId': 98, 'containerNo': 'CONT-REL-GUARD-001', 'idempotencyKey': 'IDEMP-GUARD-NO-ETAG-001', 'releaseCode': 'REL-16155A65', 'brokerCode': 'BRK-PORT-11', 'pickupSlotAt': '2026-10-13T12:00:00Z', 'dutyPaidUsd': '2150.35', 'releasedAt': '2026-12-27T15:47:45Z', 'containerVersion': 2, 'idempotentReplay': False}).status
+____________ test_release_16_concurrent_same_key_idempotent_replay _____________
+test_release_concurrency.py:135: in test_release_16_concurrent_same_key_idempotent_replay
+    assert len(release_codes) == 1, f"Duplicate release codes created: {release_codes}"
+E   AssertionError: Duplicate release codes created: {'REL-DACC34D8', 'REL-0217DAFC', 'REL-CB89052E', 'REL-7DDD84A6', 'REL-CAE0FD39', 'REL-EB2E5939', 'REL-0EBE373A', 'REL-87B92367', 'REL-44B94F33', 'REL-FC3298F9', 'REL-9A6BEA0A', 'REL-F38B39A9', 'REL-67130DA8', 'REL-D0A4E72C', 'REL-E14DD97A', 'REL-8C2B6BF6'}
+E   assert 16 == 1
+E    +  where 16 = len({'REL-0217DAFC', 'REL-0EBE373A', 'REL-44B94F33', 'REL-67130DA8', 'REL-7DDD84A6', 'REL-87B92367', ...})
+______________ test_release_16_concurrent_distinct_keys_etag_race ______________
+test_release_concurrency.py:197: in test_release_16_concurrent_distinct_keys_etag_race
+    assert len(created) == 1, f"Expected 1x201, got {[r.status for r in responses]}"
+E   AssertionError: Expected 1x201, got [201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201, 201]
+E   assert 16 == 1
+E    +  where 16 = len([HttpResponse(status=201, headers={'x-request-id': 'req-7fe51402-c9b5-4eb5-9ebe-292043477ff3', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'content-type': 'application/json', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2026 15:47:46 GMT'}, text='{"id":39,"containerId":101,"containerNo":"CONT-REL-RACE-001","idempotencyKey":"IDEMP-RACE-419072-00","releaseCode":"REL-75B4B449","brokerCode":"BRK-RACE-00","pickupSlotAt":"2026-10-14T12:00:00Z","dutyPaidUsd":"3120.91","releasedAt":"2026-12-27T15:47:46Z","containerVersion":15,"idempotentReplay":false}', json_body={'id': 39, 'containerId': 101, 'containerNo': 'CONT-REL-RACE-001', 'idempotencyKey': 'IDEMP-RACE-419072-00', 'releaseCode': 'REL-75B4B449', 'brokerCode': 'BRK-RACE-00', 'pickupSlotAt': '2026-10-14T12:00:00Z', 'dutyPaidUsd': '3120.91', 'releasedAt': '2026-12-27T15:47:46Z', 'containerVersion': 15, 'idempotentReplay': False}), HttpResponse(status=201, headers={'x-request-id': 'req-dd93ba1a-41bc-4f8e-a9f5-866382ca0094', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'content-type': 'application/json', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2...-001', 'idempotencyKey': 'IDEMP-RACE-419072-04', 'releaseCode': 'REL-D3C875AF', 'brokerCode': 'BRK-RACE-04', 'pickupSlotAt': '2026-10-14T12:00:00Z', 'dutyPaidUsd': '3120.91', 'releasedAt': '2026-12-27T15:47:46Z', 'containerVersion': 7, 'idempotentReplay': False}), HttpResponse(status=201, headers={'x-request-id': 'req-e7adc7ed-23b0-4f21-ab98-0c3ab7e13127', 'vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers', 'content-type': 'application/json', 'transfer-encoding': 'chunked', 'date': 'Sun, 27 Dec 2026 15:47:46 GMT'}, text='{"id":26,"containerId":101,"containerNo":"CONT-REL-RACE-001","idempotencyKey":"IDEMP-RACE-419072-05","releaseCode":"REL-3C89AC48","brokerCode":"BRK-RACE-05","pickupSlotAt":"2026-10-14T12:00:00Z","dutyPaidUsd":"3120.91","releasedAt":"2026-12-27T15:47:46Z","containerVersion":2,"idempotentReplay":false}', json_body={'id': 26, 'containerId': 101, 'containerNo': 'CONT-REL-RACE-001', 'idempotencyKey': 'IDEMP-RACE-419072-05', 'releaseCode': 'REL-3C89AC48', 'brokerCode': 'BRK-RACE-05', 'pickupSlotAt': '2026-10-14T12:00:00Z', 'dutyPaidUsd': '3120.91', 'releasedAt': '2026-12-27T15:47:46Z', 'containerVersion': 2, 'idempotentReplay': False}), ...])
+____________ test_e2e_pagination_bigdecimal_totals_and_berth_window ____________
+test_e2e_playwright.py:25: in test_e2e_pagination_bigdecimal_totals_and_berth_window
+    assert int(total_el.inner_text().strip()) == db.count_containers_filtered()
+E   assert 0 == 96
+E    +  where 0 = int('0')
+E    +    where '0' = <built-in method strip of str object at 0x7ff164dbab00>()
+E    +      where <built-in method strip of str object at 0x7ff164dbab00> = '0'.strip
+E    +        where '0' = inner_text()
+E    +          where inner_text = <Locator frame=<Frame name= url='http://frontend/'> selector='internal:testid=[data-testid="container-total"s]'>.inner_text
+E    +  and   96 = count_containers_filtered()
+E    +    where count_containers_filtered = <db_probes.DbProbes object at 0x7ff163815430>.count_containers_filtered
+__________ test_e2e_cors_idempotent_release_and_two_tab_409_recovery ___________
+test_e2e_playwright.py:89: in test_e2e_cors_idempotent_release_and_two_tab_409_recovery
+    tab.get_by_test_id(f"release-btn-{cid}").wait_for(state="visible")
+/usr/local/lib/python3.12/site-packages/playwright/sync_api/_generated.py:17843: in wait_for
+    self._sync(self._impl_obj.wait_for(timeout=timeout, state=state))
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_locator.py:679: in wait_for
+    await self._frame.wait_for_selector(
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_frame.py:323: in wait_for_selector
+    await self._channel.send("waitForSelector", locals_to_params(locals()))
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_connection.py:61: in send
+    return await self._connection.wrap_api_call(
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_connection.py:528: in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 12000ms exceeded.
+E   Call log:
+E     - waiting for get_by_test_id("release-btn-102") to be visible
+_____________ test_e2e_multipart_pdf_upload_and_422_inline_errors ______________
+test_e2e_playwright.py:166: in test_e2e_multipart_pdf_upload_and_422_inline_errors
+    err_el.wait_for(state="visible")
+/usr/local/lib/python3.12/site-packages/playwright/sync_api/_generated.py:17843: in wait_for
+    self._sync(self._impl_obj.wait_for(timeout=timeout, state=state))
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_locator.py:679: in wait_for
+    await self._frame.wait_for_selector(
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_frame.py:323: in wait_for_selector
+    await self._channel.send("waitForSelector", locals_to_params(locals()))
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_connection.py:61: in send
+    return await self._connection.wrap_api_call(
+/usr/local/lib/python3.12/site-packages/playwright/_impl/_connection.py:528: in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 12000ms exceeded.
+E   Call log:
+E     - waiting for get_by_test_id("manifest-error-file") to be visible
+=========================== short test summary info ============================
+FAILED test_api_contract.py::test_bigdecimal_precision_and_utc_berth_window
+FAILED test_api_contract.py::test_cors_preflight_and_etag_header_exposure - A...
+FAILED test_api_contract.py::test_multipart_pdf_upload_and_422_problem_detail
+FAILED test_release_concurrency.py::test_release_preconditions_validation_and_hold_guard
+FAILED test_release_concurrency.py::test_release_16_concurrent_same_key_idempotent_replay
+FAILED test_release_concurrency.py::test_release_16_concurrent_distinct_keys_etag_race
+FAILED test_e2e_playwright.py::test_e2e_pagination_bigdecimal_totals_and_berth_window
+FAILED test_e2e_playwright.py::test_e2e_cors_idempotent_release_and_two_tab_409_recovery
+FAILED test_e2e_playwright.py::test_e2e_multipart_pdf_upload_and_422_inline_errors
+========================= 9 failed, 3 passed in 33.21s =========================
+VERIFIER_ELAPSED_SECONDS=34
+NOP_EXIT_CODE=1
